@@ -228,6 +228,8 @@ enum Hifconvert {
             return "\(name) already exists"
         case ExportError.refusesHIF:
             return "refuses to write a HIF"
+        case ExportError.refusesDirectory:
+            return "refuses to overwrite a directory"
         case ExportError.metadata:
             return "metadata copy failed"
         case ExportError.skipped(let name):
@@ -240,6 +242,8 @@ enum Hifconvert {
             return "output already exists"
         case EncodeError.refusesHIF:
             return "refuses to write a HIF"
+        case EncodeError.refusesDirectory:
+            return "refuses to overwrite a directory"
         case EncodeError.writeFailed:
             return "write failed"
         default:

@@ -19,6 +19,7 @@ enum ExportError: Error, Equatable {
     case sameAsSource
     case collision(String)
     case refusesHIF
+    case refusesDirectory
     case metadata
     case skipped(String)
 }
@@ -40,7 +41,7 @@ enum Export {
             try autoreleasepool {
                 let data = try Data(contentsOf: source)
                 let output = try outputURL(source: source, requested: destination, collision: collision)
-                let replacing = collision == .overwriteHEIC && FileManager.default.fileExists(atPath: output.path)
+                let replacing = collision == .overwriteHEIC && isRegularFile(output)
                 let encoded: URL
                 switch try Convert.picture(from: data, shoulder: shoulder, peakNits: peakNits, lift: lift) {
                 case .hdr(let pair):
@@ -77,12 +78,35 @@ enum Export {
             guard proposed.pathExtension.lowercased() == "heic" else {
                 throw ExportError.collision(proposed.lastPathComponent)
             }
+            // Extension alone is not enough: a directory named `*.heic` must never
+            // be treated as an overwrite target (Encode would `removeItem` it).
+            guard isRegularFile(proposed) else {
+                throw ExportError.refusesDirectory
+            }
             return proposed
         case .suffix:
             return suffixedURL(folder: proposed.deletingLastPathComponent(), base: proposed.deletingPathExtension().lastPathComponent)
         case .skip:
             throw ExportError.skipped(proposed.lastPathComponent)
         }
+    }
+
+    /// True for a regular file, or a symlink whose ultimate target is a regular file.
+    /// Directories and symlinks to directories are rejected.
+    static func isRegularFile(_ url: URL) -> Bool {
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) else {
+            return false
+        }
+        if isDirectory.boolValue {
+            return false
+        }
+        let resolved = url.resolvingSymlinksInPath()
+        guard let values = try? resolved.resourceValues(forKeys: [.isRegularFileKey]),
+              values.isRegularFile == true else {
+            return false
+        }
+        return true
     }
 
     private static func suffixedURL(folder: URL, base: String) -> URL {

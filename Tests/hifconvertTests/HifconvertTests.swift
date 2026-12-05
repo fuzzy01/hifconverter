@@ -300,6 +300,41 @@ private func fileSafetyAndMetadata(_ check: Check) throws {
     let replaced = try Export.convert(source: hif, collision: .overwriteHEIC)
     check.expect(replaced.output.lastPathComponent == "DSC0001.heic", "overwrite path")
     check.expect(Encode.hasISOGainMap(at: replaced.output), "overwritten ISO gain map")
+
+    // A directory whose name ends in `.heic` must never be recursively deleted on overwrite.
+    let heicDirectory = directory.appendingPathComponent("trap.heic", isDirectory: true)
+    try FileManager.default.createDirectory(at: heicDirectory, withIntermediateDirectories: true)
+    let marker = heicDirectory.appendingPathComponent("keep-me.txt")
+    try Data("safe".utf8).write(to: marker)
+    do {
+        _ = try Export.convert(source: hif, to: heicDirectory, collision: .overwriteHEIC)
+        check.fail("overwrote a directory named .heic")
+    } catch ExportError.refusesDirectory {
+    } catch {
+        check.fail("expected refusesDirectory from Export, got \(error)")
+    }
+    check.expect(FileManager.default.fileExists(atPath: marker.path), "directory contents survived Export")
+
+    let pair = try Convert.pair(from: ramp, shoulder: .standard)
+    do {
+        _ = try Encode.write(pair: pair, to: heicDirectory, replacing: true)
+        check.fail("Encode removed a directory named .heic")
+    } catch EncodeError.refusesDirectory {
+    } catch {
+        check.fail("expected refusesDirectory from Encode, got \(error)")
+    }
+    check.expect(FileManager.default.fileExists(atPath: marker.path), "directory contents survived Encode")
+
+    let linked = directory.appendingPathComponent("linked.heic")
+    try FileManager.default.createSymbolicLink(at: linked, withDestinationURL: heicDirectory)
+    do {
+        _ = try Export.convert(source: hif, to: linked, collision: .overwriteHEIC)
+        check.fail("overwrote a symlink to a .heic directory")
+    } catch ExportError.refusesDirectory {
+    } catch {
+        check.fail("expected refusesDirectory for symlink-to-directory, got \(error)")
+    }
+    check.expect(FileManager.default.fileExists(atPath: marker.path), "directory contents survived symlink overwrite")
 }
 
 private func fixtureProperties() -> [String: Any] {
