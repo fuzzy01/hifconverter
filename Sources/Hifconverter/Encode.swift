@@ -4,6 +4,7 @@ import ImageIO
 
 enum EncodeError: Error, Equatable {
     case refusesHIF
+    case refusesDirectory
     case destinationExists
     case writeFailed
 }
@@ -54,6 +55,10 @@ enum Encode {
             throw EncodeError.refusesHIF
         }
         if replacing {
+            // Never call `removeItem` on a directory (including `*.heic` folders).
+            guard Export.isRegularFile(destination) else {
+                throw EncodeError.refusesDirectory
+            }
             try? FileManager.default.removeItem(at: destination)
         } else if FileManager.default.fileExists(atPath: destination.path) {
             throw EncodeError.destinationExists
